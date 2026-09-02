@@ -11,6 +11,8 @@ BATCH = 100
 
 # чаты, за которыми прямо сейчас следит слушатель
 _watched: set[int] = set()
+# True = слушать вообще все чаты (headless-режим моста)
+WATCH_ALL = False
 # id() клиентов, на которые обработчик новых сообщений уже повешен
 _listening: set[int] = set()
 # кеш "id пользователя -> имя", чтобы не дёргать сервер на каждое сообщение
@@ -170,7 +172,18 @@ async def export_chat(client: WebClient) -> None:
     print(f"Saved {len(ordered)} messages -> {path.resolve()}")
 
 
-def _install_listener(client: WebClient) -> None:
+def watch(*chat_ids: int) -> None:
+    """Добавляет чаты в список прослушиваемых."""
+    _watched.update(chat_ids)
+
+
+def watch_all() -> None:
+    """Слушать все чаты подряд, без явного списка."""
+    global WATCH_ALL
+    WATCH_ALL = True
+
+
+def install_listener(client: WebClient) -> None:
     """Вешает обработчик новых сообщений — ровно один раз на клиента."""
     if id(client) in _listening:
         return
@@ -178,7 +191,7 @@ def _install_listener(client: WebClient) -> None:
 
     @client.on_message()
     async def _print_new_message(message, current_client):
-        if message.chat_id not in _watched:
+        if not WATCH_ALL and message.chat_id not in _watched:
             return
 
         who = await _name_of(current_client, message.sender)
@@ -200,7 +213,7 @@ async def listen_chat(client: WebClient) -> None:
     if chat_id is None:
         return
 
-    _install_listener(client)
+    install_listener(client)
     _watched.add(chat_id)
     print(f"Listening chat {chat_id}. Press Enter to stop.")
     try:
