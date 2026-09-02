@@ -4,6 +4,7 @@ from pathlib import Path
 from pymax import WebClient
 
 from console import ask
+from notifier import NotificationModel, send_notification
 
 # сколько сообщений тянуть за один запрос истории
 BATCH = 100
@@ -59,6 +60,15 @@ async def _chat_title(client: WebClient, chat) -> str:
 
 def _enum_value(value) -> str:
     return str(getattr(value, "value", value) or "?")
+
+
+def _message_text(message) -> str:
+    """Текст сообщения; для медиа подставляет пометку о вложениях."""
+    text = message.text or ""
+    if message.attaches:
+        kinds = ", ".join(_enum_value(getattr(a, "type", None)) for a in message.attaches)
+        text = f"{text} [attachments: {kinds}]".strip()
+    return text or "[empty message]"
 
 
 async def _ask_chat_id() -> int | None:
@@ -153,11 +163,7 @@ async def export_chat(client: WebClient) -> None:
     lines = []
     for m in ordered:
         who = await _name_of(client, m.sender)
-        text = m.text or ""
-        if m.attaches:
-            kinds = ", ".join(_enum_value(getattr(a, "type", None)) for a in m.attaches)
-            text = f"{text} [attachments: {kinds}]".strip()
-        lines.append(f"[{_fmt_time(m.time)}] {who} (id{m.sender}): {text}")
+        lines.append(f"[{_fmt_time(m.time)}] {who} (id{m.sender}): {_message_text(m)}")
 
     path = _free_path(f"messages_{chat_id}_{datetime.now().strftime('%Y-%m-%d')}.txt")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -174,8 +180,18 @@ def _install_listener(client: WebClient) -> None:
     async def _print_new_message(message, current_client):
         if message.chat_id not in _watched:
             return
+
         who = await _name_of(current_client, message.sender)
-        print(f"\n[{_fmt_time(message.time)}] {who}: {message.text}")
+        text = _message_text(message)
+        print(f"\n[{_fmt_time(message.time)}] {who}: {text}")
+
+        await send_notification(
+            NotificationModel(
+                title=who,                     # кто написал
+                message=text,                  # что написал
+                tag=str(message.chat_id),      # из какого чата — по нему ТГ-часть роутит
+            )
+        )
 
 
 async def listen_chat(client: WebClient) -> None:

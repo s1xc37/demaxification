@@ -2,6 +2,7 @@ import asyncio
 
 from auth import create_client
 from handler import available_tools, run_tool
+import notifier
 
 TOOL_NAMES = list(available_tools)
 MENU = "1 - Auth via Web\n2 - Exit\n" + "".join(
@@ -54,6 +55,7 @@ async def start_loop():
 
             print(await run_tool(TOOL_NAMES[index], client))
     finally:
+        await notifier.close()
         if client is not None:
             await client.close()
     print("Bye!")
